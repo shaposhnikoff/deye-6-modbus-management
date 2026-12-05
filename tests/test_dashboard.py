@@ -163,6 +163,7 @@ def test_alert_rules_reference_known_metrics() -> None:
     rules = yaml.safe_load((MONITORING / "prometheus/rules/deye.rules").read_text())
     alerts = {rule["alert"]: rule for group in rules["groups"] for rule in group["rules"]}
     assert {"DeyeScrapeFailing", "DeyeDataStale", "DeyeOverTemperature", "DeyeFault"} <= set(alerts)
+    assert {"DeyeBatteryLowSoc", "DeyeBmsChargeBlocked", "DeyeBmsFault"} <= set(alerts)
     for rule in alerts.values():
         unknown = metrics_in(rule["expr"]) - KNOWN_METRICS
         assert not unknown, f"{rule['alert']} references unknown metrics: {sorted(unknown)}"

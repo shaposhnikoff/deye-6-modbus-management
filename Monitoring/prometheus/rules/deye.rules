@@ -57,3 +57,63 @@ groups:
         annotations:
           summary: "Exporter is unreachable"
           description: "Prometheus cannot scrape {{ $labels.instance }}."
+
+  # Battery and BMS. Inverter-side battery metrics carry group="battery", BMS metrics
+  # carry group="bms", so cross-metric expressions match on instance and serial only.
+  - name: deye-battery
+    rules:
+      - alert: DeyeBatteryLowSoc
+        expr: deye_battery_percent < 20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Battery state of charge is low"
+          description: "Battery SOC is {{ $value }}% (below 20%) on serial {{ $labels.serial }}."
+
+      - alert: DeyeBatteryTemperature
+        expr: deye_battery_temperature_celsius > 45 or deye_battery_temperature_celsius < 5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Battery temperature is out of range"
+          description: "Battery temperature is {{ $value }} C (outside 5-45 C) on serial {{ $labels.serial }}."
+
+      - alert: DeyeBmsChargeBlocked
+        expr: >-
+          deye_bms_charge_current_limit_amperes == 0
+          and on(instance, serial) deye_battery_percent < 95
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "BMS blocks battery charging"
+          description: "BMS charge current limit is 0 A while SOC is below 95% on serial {{ $labels.serial }}."
+
+      - alert: DeyeBmsSocMismatch
+        expr: abs(deye_bms_soc_percent - on(instance, serial) deye_battery_percent) > 10
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "BMS and inverter disagree on SOC"
+          description: "BMS SOC differs from inverter SOC by {{ $value }} points on serial {{ $labels.serial }}."
+
+      - alert: DeyeBmsAlarm
+        expr: deye_bms_alarm_flags != 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "BMS reports an alarm"
+          description: "BMS alarm flags = {{ $value }} (raw bitfield) on serial {{ $labels.serial }}."
+
+      - alert: DeyeBmsFault
+        expr: deye_bms_fault_flags != 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "BMS reports a fault"
+          description: "BMS fault flags = {{ $value }} (raw bitfield) on serial {{ $labels.serial }}."

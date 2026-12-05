@@ -51,6 +51,27 @@ def test_battery_state(registers: dict[int, int]) -> None:
     assert _by_name(registers, "Battery Voltage") == pytest.approx(53.82)
 
 
+def test_bms_block_is_decoded(registers: dict[int, int]) -> None:
+    values = as_mapping(decode(registers, include_zero=True))
+    assert values["BMS Charge Voltage"] == pytest.approx(58.4)
+    assert values["BMS Charge Current Limit"] == 119
+    assert values["BMS Discharge Current Limit"] == 300
+    assert values["BMS Voltage"] == pytest.approx(53.7)
+    assert values["BMS Current"] == -10
+    assert values["BMS Alarm Flags"] == 0
+    assert values["BMS Fault Flags"] == 0
+
+
+def test_bms_block_agrees_with_inverter_battery(registers: dict[int, int]) -> None:
+    # Cross-check that 312-323 is the BMS block on this inverter: the same battery
+    # seen by the BMS and by the inverter must give matching readings.
+    values = as_mapping(decode(registers, include_zero=True))
+    assert values["BMS SOC"] == values["Battery"]
+    assert values["BMS Temperature"] == pytest.approx(values["Battery Temperature"])
+    assert values["BMS Voltage"] == pytest.approx(values["Battery Voltage"], abs=0.5)
+    assert values["BMS Current"] == pytest.approx(values["Battery Current"], abs=2)
+
+
 def test_bit_field_registers(registers: dict[int, int]) -> None:
     # Register 0x0012 packs MPPTs in the high nibble and phases in the low nibble.
     assert registers[0x0012] == 0x0201
