@@ -3,8 +3,11 @@
 Read-only Modbus RTU monitoring for a Deye hybrid inverter (validated on `SUN-6K`, single phase)
 running on a Raspberry Pi over a Waveshare USB↔RS232/485 adapter.
 
-The service only ever issues Modbus function code `03` (read holding registers). There are no
-write paths in the code, so the inverter cannot be reconfigured by mistake.
+The monitoring services (`dmon serve`, `dmon publish`) only ever issue Modbus function code `03`
+(read holding registers). Writing is a separate, explicit tool: `dmon-write` changes the
+Time-of-Use schedule with function code `16` (an allow-listed, range-checked, read-back and
+audited set of registers), see [Writing (Time-of-Use)](#writing-time-of-use). Nothing writes to
+the inverter unless that command is run by hand.
 
 ## Hardware
 
@@ -310,6 +313,34 @@ The source definitions are vendored in `tools/upstream-map/` from
 (Apache-2.0), which itself derives from `Lewa-Reka/esphome-deye-inverter`. Every sensor is
 read-only: write entities are excluded upstream and the generator only emits numeric
 `holding` registers.
+
+### BMS registers
+
+Upstream does not expose what the battery BMS reports to the inverter, so the generator adds the
+block at `312–323` itself (`group="bms"`). It is already covered by the 0–499 poll, so no extra
+Modbus traffic is needed. The addresses are those of the single-phase LP1 map; the three-phase
+map's `210–221` holds settings on this inverter (210/211 are the maximum battery charge/discharge
+current). The captured dump confirms the block: BMS SOC equals inverter SOC, BMS temperature
+equals battery temperature, BMS voltage and current track the inverter's readings.
+
+| Address | Metric | Decoding |
+|---|---|---|
+| 312 | `deye_bms_charge_voltage_volts` | U16 × 0.01 V |
+| 313 | `deye_bms_discharge_voltage_volts` | U16 × 0.01 V (reads 0 here, unverified) |
+| 314 | `deye_bms_charge_current_limit_amperes` | U16 A |
+| 315 | `deye_bms_discharge_current_limit_amperes` | U16 A |
+| 316 | `deye_bms_soc_percent` | U16 % |
+| 317 | `deye_bms_voltage_volts` | U16 × 0.01 V |
+| 318 | `deye_bms_current_amperes` | S16 A |
+| 319 | `deye_bms_temperature_celsius` | (raw − 1000) × 0.1 °C |
+| 320 | `deye_bms_max_charge_current_amperes` | U16 A (reads 0 here, unverified) |
+| 321 | `deye_bms_max_discharge_current_amperes` | U16 A (reads 0 here, unverified) |
+| 322 | `deye_bms_alarm_flags` | raw bitfield, 0 = no alarm |
+| 323 | `deye_bms_fault_flags` | raw bitfield, 0 = no fault |
+
+The same values appear in the JSON cache and as Home Assistant entities (`BMS …`) through the MQTT
+bridge. Alert rules for them live in the `deye-battery` group of
+`Monitoring/prometheus/rules/deye.rules`, and the Grafana dashboard has a **Battery / BMS** row.
 
 Decoding rules per register: `value_type` (`U_WORD`, `S_WORD`, `U_DWORD`, `U_DWORD_R`),
 `scale`, `offset` and optional bit extraction (`shift`, `mask`). Registers whose value is zero

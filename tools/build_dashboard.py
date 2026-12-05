@@ -198,6 +198,105 @@ def tou_table(grid: tuple[int, int, int, int]) -> dict:
     }
 
 
+def row(title: str, y: int) -> dict:
+    """An expanded row header spanning the full width."""
+    return {
+        "type": "row",
+        "title": title,
+        "collapsed": False,
+        "gridPos": {"x": 0, "y": y, "w": 24, "h": 1},
+        "panels": [],
+    }
+
+
+def battery_bms_panels(y: int) -> list[dict]:
+    """The "Battery / BMS" row: inverter-side battery metrics next to what the BMS reports."""
+    flag_thresholds = [{"color": "green", "value": None}, {"color": "red", "value": 1}]
+    return [
+        row("Battery / BMS", y),
+        timeseries(
+            "SOC: inverter vs BMS",
+            [
+                target("deye_battery_percent", "inverter", "A"),
+                target("deye_bms_soc_percent", "BMS", "B"),
+            ],
+            (0, y + 1, 12, 8),
+            "percent",
+        ),
+        timeseries(
+            "Voltage: inverter vs BMS",
+            [
+                target("deye_battery_voltage_volts", "inverter", "A"),
+                target("deye_bms_voltage_volts", "BMS", "B"),
+                target("deye_bms_charge_voltage_volts", "BMS charge voltage", "C"),
+            ],
+            (12, y + 1, 12, 8),
+            "volt",
+        ),
+        timeseries(
+            "Current: inverter vs BMS",
+            [
+                target("deye_battery_current_amperes", "inverter", "A"),
+                target("deye_bms_current_amperes", "BMS", "B"),
+            ],
+            (0, y + 9, 12, 8),
+            "amp",
+            "Negative values charge the battery.",
+        ),
+        timeseries(
+            "Battery power",
+            [target("deye_battery_power_watts", "battery", "A")],
+            (12, y + 9, 12, 8),
+            "watt",
+            "Negative values charge the battery.",
+        ),
+        timeseries(
+            "Temperature: inverter vs BMS",
+            [
+                target("deye_battery_temperature_celsius", "inverter", "A"),
+                target("deye_bms_temperature_celsius", "BMS", "B"),
+            ],
+            (0, y + 17, 12, 8),
+            "celsius",
+        ),
+        timeseries(
+            "BMS charge / discharge limits",
+            [
+                target("deye_bms_charge_current_limit_amperes", "charge limit", "A"),
+                target("deye_bms_discharge_current_limit_amperes", "discharge limit", "B"),
+            ],
+            (12, y + 17, 12, 8),
+            "amp",
+            "Current limits requested by the BMS. A charge limit of 0 A blocks charging.",
+        ),
+        stat(
+            "BMS alarm flags",
+            [target("deye_bms_alarm_flags", "alarm", "A", instant=True)],
+            (0, y + 25, 6, 5),
+            "short",
+            flag_thresholds,
+            "Raw bitfield from the BMS; 0 means no alarm.",
+        ),
+        stat(
+            "BMS fault flags",
+            [target("deye_bms_fault_flags", "fault", "A", instant=True)],
+            (6, y + 25, 6, 5),
+            "short",
+            flag_thresholds,
+            "Raw bitfield from the BMS; 0 means no fault.",
+        ),
+        stat(
+            "Battery energy today",
+            [
+                target("deye_daily_battery_charge_kwh", "charged", "A", instant=True),
+                target("deye_daily_battery_discharge_kwh", "discharged", "B", instant=True),
+            ],
+            (12, y + 25, 12, 5),
+            "kwatth",
+        ),
+    ]
+
+
 def build() -> dict:
     """Assemble the dashboard document."""
     panels = [
@@ -330,6 +429,7 @@ def build() -> dict:
             "kwatth",
         ),
         tou_table((0, 45, 24, 10)),
+        *battery_bms_panels(55),
     ]
 
     for index, panel in enumerate(panels, start=1):
