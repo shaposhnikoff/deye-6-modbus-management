@@ -1,6 +1,6 @@
 # Guarded writes (Time-of-Use)
 
-The monitoring service is read-only. Writing lives in `deye_monitoring.write` and is exposed only
+The monitoring service is read-only. Time-of-Use writes use `deye_monitoring.write`
 through the separate `dmon-write` command, which a human runs on purpose. `dmon serve` never
 imports the write module, and the read-only `ModbusClient` gains no write methods — the write
 client is a subclass that exists only in that module.
@@ -8,9 +8,12 @@ client is a subclass that exists only in that module.
 Step-by-step operator procedure, including the maintenance window and rollback:
 [RUNBOOK-WRITE.md](RUNBOOK-WRITE.md).
 
+The [separate Pi utilities](PI-TOOLS.ru.md) have their own guarded path for Grid Charge
+(R230 only). They share the FC16 transport. They do not extend the TOU allow-list.
+
 ## Allow-list
 
-Only Time-of-Use registers are writable. Anything else is refused with exit code `2`.
+The `dmon-write` allow-list covers only Time-of-Use registers. Anything else is refused with exit code `2`.
 
 | Key | Register | Format | Range |
 |---|---|---|---|
@@ -46,9 +49,10 @@ automation: it compares the live schedule with the expected values and exits `1`
 
 ## Serial port ownership
 
-The collector owns `/dev/modbus` and opens it with `exclusive=True`; every `dmon-write` command
-tries to take the same lock. While `deye-monitoring.service` runs, `list`, `plan`, `set` and
-`verify` all fail at `connect()` with a busy port instead of fighting for the bus.
+The collector takes an exclusive lock on `/dev/modbus` for each poll. The TOU CLI
+does not coordinate with its polling interval and may encounter a busy port.
+Stop the adaptive controller and any manual watch session before TOU maintenance.
+The separate Pi tools depend on an active collector and should not run during this window.
 
 Stop the collector, do the work, start it again:
 
@@ -86,7 +90,7 @@ which the inverter acknowledges with the eight-byte header echo.
    `/var/log/deye/writes.log` (override with `--log` or `DEYE_WRITE_LOG`):
 
 ```json
-{"timestamp": "2026-10-20T15:12:44+00:00", "serial": "2601255637", "key": "tou.1.power",
+{"timestamp": "2026-10-20T15:12:44+00:00", "serial": "TEST000001", "key": "tou.1.power",
  "address": "0x0100", "from_raw": 5000, "to_raw": 5500, "value": 5500.0, "confirmed": true}
 ```
 
