@@ -50,8 +50,8 @@ ssh max@192.168.10.39
 cd /home/max/DEYEMonitoring
 ```
 
-**1. Free the serial port.** The collector owns it exclusively, so every `dmon-write` command fails
-while the service runs.
+**1. Free the serial port.** Stop any interactive Pi tools, including AUTO. The collector
+locks the port during each poll. Stop it for TOU maintenance to avoid a collision.
 
 ```bash
 sudo systemctl stop deye-monitoring

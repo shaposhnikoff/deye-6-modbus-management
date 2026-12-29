@@ -9,6 +9,9 @@ dependencies = [
 ]
 
 [project.scripts]
+deye-charge = "deye_monitoring.charge_cli:main"
+deye-backup = "deye_monitoring.backup_cli:main"
+deye-adaptive = "deye_monitoring.adaptive:main"
 dmon = "deye_monitoring.cli:main"
 dmon-write = "deye_monitoring.write_cli:main"
 

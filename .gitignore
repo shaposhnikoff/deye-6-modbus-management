@@ -25,3 +25,8 @@ ha_*.png.tmp
 /tmp/
 .playwright/
 chrome-profile/
+
+# Private inverter snapshots and local audit data
+deye-*.txt
+grid-charge.jsonl
+*.sqlite3*

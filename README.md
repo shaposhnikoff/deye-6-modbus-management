@@ -4,10 +4,24 @@ Read-only Modbus RTU monitoring for a Deye hybrid inverter (validated on `SUN-6K
 running on a Raspberry Pi over a Waveshare USB↔RS232/485 adapter.
 
 The monitoring services (`dmon serve`, `dmon publish`) only ever issue Modbus function code `03`
-(read holding registers). Writing is a separate, explicit tool: `dmon-write` changes the
-Time-of-Use schedule with function code `16` (an allow-listed, range-checked, read-back and
-audited set of registers), see [Writing (Time-of-Use)](#writing-time-of-use). Nothing writes to
-the inverter unless that command is run by hand.
+(read holding registers). The separate [dmon-write command](#writing-time-of-use) handles
+Time-of-Use. The Pi tools below use the same Python environment. Installing the package
+does not start any controller.
+
+## Raspberry Pi tools
+
+[Инструкция на русском](docs/PI-TOOLS.ru.md) · [Adaptive charging and limits](docs/ADAPTIVE.ru.md)
+
+Set `DEYE_EXPECTED_SERIAL` to the ten characters on the inverter label before use.
+These commands assume the default serial bus and an active 10-second collector.
+
+- `uv run deye-backup` saves a private text snapshot of registers 0 through 809.
+  Use `uv run deye-backup --verify` or `--show` offline. There is no bulk restore.
+- `uv run deye-charge watch` shows grid and load voltage, battery current and limits.
+  Only `set` requests a manual change of Grid Charge (R230), with LCD confirmation.
+- `uv run deye-adaptive --watch` logs recommendations. The experimental foreground
+  controller requires `--auto`, an explicit ceiling and interactive confirmation on
+  every launch. It never modifies R210, TOU, BMS or grid protection settings.
 
 ## Hardware
 
@@ -76,7 +90,7 @@ Options common to every command: `--port` (default `/dev/modbus`), `--baud` (960
 Example JSON line:
 
 ```json
-{"timestamp": "2026-10-20T14:58:03+00:00", "serial": "2601255637",
+{"timestamp": "2026-10-20T14:58:03+00:00", "serial": "TEST000001",
  "values": {"PV1 Power": 654, "PV1 Voltage": 130.9, "Battery": 89, "Grid Power": 18}}
 ```
 
