@@ -1,0 +1,13 @@
+# Optional conservative defaults. Cannot enable AUTO or set its session ceiling.
+critical_v: 200
+decrease_v: 205
+increase_v: 215
+step_up_a: 5
+step_down_a: 10
+stable_s: 300
+cooldown_s: 1800
+max_cooldown_s: 14400
+poll_s: 1
+hourly_limit: 10
+daily_limit: 30
+early_rollback: false

@@ -8,6 +8,13 @@ The monitoring services (`dmon serve`, `dmon publish`) only ever issue Modbus fu
 Time-of-Use. The Pi tools below use the same Python environment. Installing the package
 does not start any controller.
 
+## Offline adaptive charging simulator
+
+Run `uv run deye-sim --scenario brownout --initial 55 --trip-v 150 --seconds 3600`
+to compare a fixed charge current with the adaptive controller on a synthetic grid.
+No inverter connection is needed. See the [scenario and CSV guide](docs/SIMULATOR.ru.md)
+and [optional settings](deploy/adaptive.yaml).
+
 ## Raspberry Pi tools
 
 [Инструкция на русском](docs/PI-TOOLS.ru.md) · [Adaptive charging and limits](docs/ADAPTIVE.ru.md)

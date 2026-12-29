@@ -200,3 +200,129 @@ def test_stale_cache_fails_before_bus(monkeypatch, tmp_path, r):
     monkeypatch.setattr(a, "ModbusClient", lambda *_: pytest.fail("bus opened"))
     with pytest.raises(RuntimeError, match="свежего"):
         a.observe(0)
+
+
+def test_rollback_requires_own_latest_increase_and_budget(r):
+    c = a.Controller(30, a.Settings(early_rollback=True))
+    c.applied(r, 25, 1000)
+    r[230] = 25
+    r[150] = 2010
+    assert c.blocked(r, 15, [1000], 1001)
+    r[194] = 0
+    assert c.blocked(r, 10, [1000, 1001], 1002)
+    assert c.blocked(r, 10, [100] * 9 + [1000], 1002) == "часовой лимит"
+    assert not c.blocked(r, 10, [1000], 1002)
+    c.applied(r, 10, 1002)
+    assert not c.pending_min and c.raised_at is None
+
+
+@pytest.mark.parametrize("stamp", [101, float("nan"), -float("inf")])
+def test_invalid_clock_stops_writes(stamp):
+    with pytest.raises(RuntimeError, match="время"):
+        a.budget([stamp], 100, False)
+
+
+def test_early_rollback_needs_separate_confirmation(monkeypatch, tmp_path, r):
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text("early_rollback: true")
+    monkeypatch.setattr(
+        sys, "argv", ["deye-adaptive", "--auto", "--max-amps", "20", "--config", str(cfg)]
+    )
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    monkeypatch.setattr(a, "observe", lambda _: (1, r))
+    monkeypatch.setattr("builtins.input", lambda _: "AUTO 20")
+    with pytest.raises(RuntimeError, match="Отмена"):
+        a.run()
+    assert not a.io.LOG.exists()
+
+
+def test_fast_poll_reads_bus_again_within_window(monkeypatch, tmp_path, r):
+    cache = tmp_path / "cache"
+    cache.write_text(json.dumps(dict(online=True, interval=10, serial=a.io.DEVICE, unix=100)))
+    monkeypatch.setattr(a.io, "CACHE", cache)
+    clock = [101]
+    monkeypatch.setattr(a.time, "time", lambda: clock[0])
+    monkeypatch.setattr(a.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(a.time, "sleep", lambda dt: clock.__setitem__(0, clock[0] + dt))
+    client = MagicMock()
+    client.__enter__.return_value = client
+    client.read_holding_registers.side_effect = lambda i, n: [r[x] for x in range(i, i + n)]
+    monkeypatch.setattr(a, "ModbusClient", lambda _: client)
+    stamp, before = a.observe(0)
+    r[150] = 1900
+    second, after = a.observe(stamp + 1)
+    assert second - stamp == 1
+    assert before[150] == 2200 and after[150] == 1900
+    assert client.__exit__.call_count == 2
+    clock[0] = 106.1
+    with pytest.raises(a.io.WindowClosed):
+        a.io.window(write=True, adaptive=True)
+
+
+def test_late_write_defers_until_recalculation(monkeypatch, r):
+    c = a.Controller(30)
+    r[194] = 0
+    target, _ = c.decide(r, 5)
+    monkeypatch.setattr(a.io, "window", MagicMock(side_effect=a.io.WindowClosed("closed")))
+    monkeypatch.setattr(a.io, "WriteClient", lambda *_: pytest.fail("writer"))
+    assert a.apply(c, r, target) == "closed"
+    assert c.pending_min
+    r[194] = 1
+    assert c.decide(r, 10)[0] == 10
+
+
+@pytest.mark.parametrize("fault", ["timeout", "no_import", "bms", "generator"])
+def test_no_writes_when_recheck_fails(monkeypatch, r, fault):
+    c = a.Controller(30)
+    for t in range(301):
+        target, _ = c.decide(r, t)
+    assert target == 25
+    before = r.copy()
+    client = MagicMock()
+    client.__enter__.return_value = client
+    if fault == "timeout":
+        client.read_holding_registers.side_effect = TimeoutError()
+    else:
+        r[{"no_import": 169, "bms": 322, "generator": 166}[fault]] = (
+            0 if fault == "no_import" else 1
+        )
+        client.read_holding_registers.side_effect = lambda i, n: [r[x] for x in range(i, i + n)]
+    monkeypatch.setattr(a.io, "WriteClient", lambda _: client)
+    monkeypatch.setattr(a.io, "window", lambda **_: None)
+    with pytest.raises((RuntimeError, TimeoutError)):
+        a.apply(c, before, target)
+    client.write_register.assert_not_called()
+    assert c.expected == (20, 55)
+    assert not a.io.LOG.read_text()
+
+
+def test_early_rollback_only_after_verified_increase(monkeypatch, r):
+    c = a.Controller(30, a.Settings(early_rollback=True))
+    client = MagicMock()
+    client.__enter__.return_value = client
+    client.read_holding_registers.side_effect = lambda i, n: [r[x] for x in range(i, i + n)]
+    client.write_register.side_effect = lambda i, x: r.update({i: x})
+    monkeypatch.setattr(a.io, "WriteClient", lambda _: client)
+    monkeypatch.setattr(a.io, "window", lambda **_: None)
+    monkeypatch.setattr(a.time, "sleep", lambda _: None)
+    for t in range(301):
+        target, _ = c.decide(r, t)
+    a.apply(c, r.copy(), target)
+    assert r[230] == 25
+    r[150] = 1900
+    target, _ = c.decide(r, 301)
+    a.apply(c, r.copy(), target)
+    assert r[230] == 10 and r[210] == 55
+    assert [call.args for call in client.write_register.call_args_list] == [(230, 25), (230, 10)]
+    events = [json.loads(line)["event"] for line in a.io.LOG.read_text().splitlines()]
+    assert events == ["attempt", "verified", "attempt", "verified"]
+
+
+def test_second_session_cannot_start(monkeypatch, r):
+    monkeypatch.setattr(sys, "argv", ["deye-adaptive", "--watch"])
+    monkeypatch.setattr(a, "observe", lambda _: pytest.fail("bus access"))
+    with a.JOURNAL.with_suffix(".lock").open("a") as lock:
+        a.fcntl.flock(lock, a.fcntl.LOCK_EX)
+        with pytest.raises(RuntimeError, match="Уже запущен"):
+            a.run()
