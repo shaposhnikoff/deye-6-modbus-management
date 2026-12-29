@@ -15,6 +15,13 @@ to compare a fixed charge current with the adaptive controller on a synthetic gr
 No inverter connection is needed. See the [scenario and CSV guide](docs/SIMULATOR.ru.md)
 and [optional settings](deploy/adaptive.yaml).
 
+## Prometheus history replay
+
+Run `uv run deye-replay --help` on a workstation to compare Deye recommendations
+with an offline Shelly voltage constraint. It reads Prometheus or private daily
+snapshots and never opens the inverter port. See the [replay guide](docs/REPLAY.ru.md)
+for timestamp alignment, legacy setting assumptions and examples.
+
 ## Raspberry Pi tools
 
 [Инструкция на русском](docs/PI-TOOLS.ru.md) · [Adaptive charging and limits](docs/ADAPTIVE.ru.md)

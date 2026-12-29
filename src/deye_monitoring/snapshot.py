@@ -121,6 +121,15 @@ def decode(registers: dict[int, int], include_zero: bool = False) -> list[Readin
     return readings
 
 
+# Extra telemetry from the same FC3 blocks. Keep the generated register map intact.
+CHARGE_WORDS = {
+    166: ("GEN Status Raw", ""),
+    210: ("Max Charge Setting", "A"),
+    230: ("Grid Charge Setting", "A"),
+    232: ("Grid Charge Flags", ""),
+}
+
+
 def decode_all(
     registers: dict[int, int], include_zero: bool = False
 ) -> tuple[list[Reading], TouState | None]:
@@ -128,6 +137,9 @@ def decode_all(
     from deye_monitoring import tou
 
     readings = decode(registers, include_zero=include_zero)
+    for address, (name, unit) in CHARGE_WORDS.items():
+        if address in registers and (include_zero or registers[address]):
+            readings.append(Reading(name, registers[address], unit, address, "charge"))
     state = tou.parse(registers)
     if state is not None:
         readings.extend(tou.readings(state))

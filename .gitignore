@@ -30,3 +30,4 @@ chrome-profile/
 deye-*.txt
 grid-charge.jsonl
 *.sqlite3*
+deye-replay-*.json

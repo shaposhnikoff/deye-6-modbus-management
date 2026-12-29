@@ -63,10 +63,12 @@ class Controller:
     def critical(self, r):
         return not r[194] or r[150] < self.settings.critical_v * 10
 
+    MAX_SAMPLE_GAP_S = 15
+
     def decide(self, r, now):
         safe(r)
         cfg = self.settings
-        if self.previous is None or not 0 < now - self.previous <= 15:
+        if self.previous is None or not 0 < now - self.previous <= self.MAX_SAMPLE_GAP_S:
             self.stable = None
         self.previous = now
         old = r[230]
