@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 (2026-12-29)
+
+- Added read-only Prometheus replay with local snapshots, Kyiv calendar dates,
+  explicit legacy settings and causal matching of Deye and Shelly samples.
+- Compare original recommendations with offline phase inference and configurable
+  upstream voltage thresholds. The live controller keeps its existing policy.
+- Export four charge-related words from existing reads for future recordings.
+
 ## 0.2.0 (2026-12-29)
 
 - Added offline `deye-sim` with six grid profiles, CSV input and a fixed-current baseline.
