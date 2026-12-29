@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 
 [[package]]
@@ -13,10 +13,11 @@ wheels = [
 
 [[package]]
 name = "deye-monitoring"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "pyserial" },
+    { name = "pyyaml" },
 ]
 
 [package.optional-dependencies]
@@ -27,7 +28,6 @@ mqtt = [
 [package.dev-dependencies]
 dev = [
     { name = "pytest" },
-    { name = "pyyaml" },
     { name = "ruff" },
 ]
 
@@ -35,13 +35,13 @@ dev = [
 requires-dist = [
     { name = "paho-mqtt", marker = "extra == 'mqtt'", specifier = ">=2.1" },
     { name = "pyserial", specifier = ">=3.5" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
 ]
 provides-extras = ["mqtt"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "pytest", specifier = ">=8.0" },
-    { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "ruff", specifier = ">=0.6" },
 ]
 

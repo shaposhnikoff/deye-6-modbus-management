@@ -23,9 +23,16 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
-def window(write=False, after=0):
+class WindowClosed(RuntimeError):
+    """Adaptive writes must not wait on an old recommendation."""
+
+
+def window(write=False, after=0, *, adaptive=False):
     # The installed collector opens exclusively for ~1.2s every 10s.
     # Only request a short exclusive window just after its successful poll.
+    max_age = 3 if write else 6
+    if adaptive:
+        max_age = 6 if write else 5
     deadline = time.monotonic() + 14
     while time.monotonic() < deadline:
         s = json.loads(CACHE.read_text())
@@ -33,12 +40,14 @@ def window(write=False, after=0):
         require(s["interval"] == 10, "Изменился период опроса мониторинга")
         age = time.time() - s["unix"]
         if (
-            s["online"]
+            s["online"] is True
             and not s.get("error")
             and s["unix"] > after
-            and 0.1 <= age <= (3 if write else 6)
+            and 0.1 <= age <= max_age
         ):
             return s["unix"]
+        if adaptive and write:
+            raise WindowClosed("окно записи закрыто, нужен новый расчёт")
         time.sleep(0.15)
     raise RuntimeError("Нет свежего успешного опроса. Проверьте deye-monitoring.")
 
@@ -82,11 +91,12 @@ def record(f, event, old, new, **extra):
     f.write(json.dumps(data) + "\n")
     f.flush()
     os.fsync(f.fileno())
+    return data["ts"]
 
 
 def commit(before, target, log, *, recheck=None):
     # Never wait for the operator with the serial port open.
-    window(write=True)
+    window(write=True, adaptive=recheck is not None)
     with WriteClient(BUS) as c:
         unit = block(c, 3, 59)
         require(len(DEVICE) == 10 and serial_number(unit) == DEVICE, "Подключён другой инвертор")
@@ -106,7 +116,7 @@ def commit(before, target, log, *, recheck=None):
         old = r[230]
         if target == old:
             return
-        record(log, "attempt", old, target, grid_v=r[150] / 10)
+        stamp = record(log, "attempt", old, target, grid_v=r[150] / 10)
         try:
             c.write_register(230, target)
             time.sleep(0.35)
@@ -124,6 +134,7 @@ def commit(before, target, log, *, recheck=None):
             record(log, "uncertain", old, target, error=str(exc))
             raise
     print(f"Проверено чтением: Grid Charge {old} → {target} А, Max A Charge {got[210]} А.")
+    return stamp
 
 
 def attempt_times(log):

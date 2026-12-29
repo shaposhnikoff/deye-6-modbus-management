@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 (2026-12-29)
+
+- Added offline `deye-sim` with six grid profiles, CSV input and a fixed-current baseline.
+- Adaptive control remembers deferred reductions and backs off failed current increases.
+- Added bounded YAML settings, faster direct reads between collector polls and a session lock.
+- Kept the 60-second default write pause. Early rollback requires explicit opt-in
+  and an additional confirmation word. No changes to startup or deployed services.
+
 ## 2026-10-21
 
 - writes now use FC16: the SUN-6K firmware ignores FC6 (empty reply) but acknowledges a
